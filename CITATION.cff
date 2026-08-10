@@ -1,0 +1,28 @@
+cff-version: 1.2.0
+title: >-
+  A Simulated Smart Greenhouse Control System for Elderly Farmers with
+  ROS-Based Robotic Assistance
+message: >-
+  If you use this software or reference this work, please cite it
+  using the metadata from this file.
+type: software
+authors:
+  - given-names: Sathvik
+abstract: >-
+  A software simulation of a smart greenhouse: a Flask web app driving
+  a Python digital twin of seven environmental sensors and eight
+  actuators, a simulated ROS-style robotic arm operating over a
+  four-zone spatial model, and a voice command interface built on the
+  Web Speech API. Built as a companion/testbed project to a
+  multispectral plant-stress thesis, targeting tomato cultivation and
+  accessibility for elderly farmers as the design motivation.
+keywords:
+  - greenhouse automation
+  - robotics simulation
+  - Flask
+  - digital twin
+  - voice interface
+  - human-robot interaction
+  - precision agriculture
+license: MIT
+repository-code: 'https://github.com/SATHv1kk/GREEN-HOUSE-PROJECT'
