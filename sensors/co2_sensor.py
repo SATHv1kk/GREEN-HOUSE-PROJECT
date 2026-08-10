@@ -8,31 +8,38 @@ class CO2Sensor:
     def __init__(self, sensor_id="co2_001", initial_ppm=400.0):
         self.sensor_id = sensor_id
         self.current_ppm = initial_ppm
+        self.target_ppm = initial_ppm
         self.is_active = True
-        self.day_co2_range = (350, 800)  # PPM
-        self.night_co2_range = (300, 500)  # PPM
+        self.day_co2_range = (350, 800)
+        self.night_co2_range = (300, 500)
         self.last_update = datetime.now()
-        
-    def read_co2(self, is_day=True):
-        """Read current CO2 level with realistic fluctuations"""
+
+    def read_co2(self, is_day=True, lights_on=False, co2_injector_on=False):
+        """
+        Read current CO2 level with realistic, gradual fluctuations influenced by plant cycle and actuators.
+        """
         if not self.is_active:
             return None
-            
-        # Base CO2 range based on day/night
-        if is_day:
-            min_co2, max_co2 = self.day_co2_range
+
+        # Set target CO2 based on actuators and environment
+        if co2_injector_on:
+            self.target_ppm = self.day_co2_range[1] if is_day else self.night_co2_range[1]
         else:
-            min_co2, max_co2 = self.night_co2_range
-            
-        # Add random fluctuation
-        fluctuation = random.uniform(-10, 10)
-        
-        # Update CO2 with bounds checking
-        self.current_ppm += fluctuation
+            self.target_ppm = random.uniform(*self.day_co2_range) if is_day or lights_on else random.uniform(*self.night_co2_range)
+
+        # Gradually move current_ppm toward target_ppm
+        diff = self.target_ppm - self.current_ppm
+        self.current_ppm += diff * 0.05  # Move 5% toward target per read
+        # Add small random noise
+        self.current_ppm += random.uniform(-0.5, 0.5)
+
+        # Clamp the CO2 level to tomato cultivation range
+        min_co2, max_co2 = (300, 800)
         self.current_ppm = max(min_co2, min(max_co2, self.current_ppm))
-        
+
         self.last_update = datetime.now()
         return round(self.current_ppm, 1)
+
     
     def calibrate(self, reference_ppm):
         """Calibrate sensor with reference CO2 level"""

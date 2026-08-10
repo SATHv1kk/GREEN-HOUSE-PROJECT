@@ -4,3 +4,7 @@ __pycache__/
 *.docx
 *.zip
 .claude/
+.pytest_cache/
+*.db
+*.db-shm
+*.db-wal

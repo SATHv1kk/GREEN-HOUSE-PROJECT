@@ -1,0 +1,284 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Smart Greenhouse for Elderly Farmers</title>
+    <link href="https://cdn.jsdelivr.net/npm/bootstrap@5.3.0/dist/css/bootstrap.min.css" rel="stylesheet">
+    <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.0.0/css/all.min.css">
+    <link rel="stylesheet" href="{{ url_for('static', filename='css/style.css') }}">
+</head>
+<body>
+    <!-- Top Bar -->
+    <nav class="navbar navbar-dark bg-success fixed-top py-1">
+        <div class="container-fluid d-flex align-items-center flex-nowrap gap-2">
+            <span class="fs-4">🍅</span>
+            <span class="navbar-brand fw-bold mb-0 me-auto d-none d-md-inline">
+                Smart Greenhouse for Elderly Farmers
+            </span>
+            <span class="clock-chip" id="clockChip" title="Simulated greenhouse clock">
+                <i class="fas fa-clock"></i> <span id="simClock">--:--</span>
+                <span class="d-none d-sm-inline">· Day <span id="simDay">1</span></span>
+                <span class="weather-icon" id="weatherIcon" title="Weather">☀️</span>
+            </span>
+            <button class="btn btn-outline-light rounded-circle nav-icon-btn" id="largeTextToggle"
+                    title="Toggle large text">
+                <i class="fas fa-text-height"></i>
+            </button>
+            <button class="btn btn-outline-light rounded-circle nav-icon-btn" id="contrastToggle"
+                    title="Toggle high contrast">
+                <i class="fas fa-circle-half-stroke"></i>
+            </button>
+            <button class="btn btn-outline-light rounded-circle nav-icon-btn" id="settingsBtn"
+                    title="Settings" data-bs-toggle="modal" data-bs-target="#settingsModal">
+                <i class="fas fa-gear"></i>
+            </button>
+            <button class="btn btn-outline-light rounded-circle nav-icon-btn" id="dayNightToggle"
+                    title="Skip to next day/night">
+                <span id="dayNightIcon"><i class="fas fa-sun"></i></span>
+            </button>
+        </div>
+    </nav>
+
+    <!-- Main Content -->
+    <div class="container-fluid" style="margin-top:84px;">
+        <div class="row">
+            <!-- Left Sidebar -->
+            <div class="col-lg-3">
+                <div class="card">
+                    <div class="card-header">
+                        <h5><i class="fas fa-chart-line"></i> Greenhouse Averages</h5>
+                    </div>
+                    <div class="card-body py-2" id="sensorValues"></div>
+                </div>
+
+                <div class="card">
+                    <div class="card-header d-flex justify-content-between align-items-center">
+                        <h5><i class="fas fa-bell"></i> Alerts</h5>
+                        <span class="badge bg-danger" id="alertCount" style="display:none;">0</span>
+                    </div>
+                    <div class="card-body py-2">
+                        <div class="alert-feed" id="alertFeed">
+                            <div class="text-muted small">No alerts yet.</div>
+                        </div>
+                    </div>
+                </div>
+            </div>
+
+            <!-- Center Content -->
+            <div class="col-lg-6">
+                <div class="card">
+                    <div class="card-header">
+                        <h5><i class="fas fa-robot"></i> FarmBot Status</h5>
+                    </div>
+                    <div class="card-body py-3">
+                        <div class="d-flex flex-wrap align-items-center gap-3 mb-2">
+                            <div><strong>Position:</strong> <span id="robotPosition">Zone A</span></div>
+                            <div><strong>State:</strong> <span id="robotState" class="text-capitalize">idle</span></div>
+                            <div class="ms-auto">
+                                <button class="btn btn-sm btn-outline-warning" id="chargeBtn" title="Send robot to charge">
+                                    <i class="fas fa-bolt"></i> Charge
+                                </button>
+                                <button class="btn btn-sm btn-outline-danger" id="clearQueueBtn" title="Clear task queue">
+                                    <i class="fas fa-ban"></i> Clear queue
+                                </button>
+                            </div>
+                        </div>
+                        <div class="battery-row mb-2">
+                            <i class="fas fa-battery-three-quarters"></i>
+                            <div class="progress">
+                                <div id="batteryBar" class="progress-bar bg-success" role="progressbar" style="width:100%"></div>
+                            </div>
+                            <strong id="batteryLevel">100%</strong>
+                        </div>
+                        <div class="task-queue" id="taskQueue">
+                            <span class="text-muted small">Task queue is empty.</span>
+                        </div>
+                    </div>
+                </div>
+
+                <div class="card">
+                    <div class="card-header d-flex justify-content-between align-items-center">
+                        <h5><i class="fas fa-map"></i> Greenhouse Layout</h5>
+                        <span class="small text-muted">Click a zone to select it</span>
+                    </div>
+                    <div class="card-body">
+                        <div class="greenhouse-layout" id="greenhouseLayout">
+                            <div class="zone-cell zone-A" data-zone="A" id="zone-cell-A">
+                                <div class="zone-inner">
+                                    <div class="zone-label">Zone A <span class="zone-health-dot" id="health-A"></span></div>
+                                    <div class="zone-crop-icon" id="cropIcon-A">🌱</div>
+                                    <div class="zone-stage" id="stage-A">Seed</div>
+                                </div>
+                            </div>
+                            <div class="zone-cell zone-B" data-zone="B" id="zone-cell-B">
+                                <div class="zone-inner">
+                                    <div class="zone-label">Zone B <span class="zone-health-dot" id="health-B"></span></div>
+                                    <div class="zone-crop-icon" id="cropIcon-B">🌱</div>
+                                    <div class="zone-stage" id="stage-B">Seed</div>
+                                </div>
+                            </div>
+                            <div class="zone-cell zone-C" data-zone="C" id="zone-cell-C">
+                                <div class="zone-inner">
+                                    <div class="zone-label">Zone C <span class="zone-health-dot" id="health-C"></span></div>
+                                    <div class="zone-crop-icon" id="cropIcon-C">🌱</div>
+                                    <div class="zone-stage" id="stage-C">Seed</div>
+                                </div>
+                            </div>
+                            <div class="zone-cell zone-D" data-zone="D" id="zone-cell-D">
+                                <div class="zone-inner">
+                                    <div class="zone-label">Zone D <span class="zone-health-dot" id="health-D"></span></div>
+                                    <div class="zone-crop-icon" id="cropIcon-D">🌱</div>
+                                    <div class="zone-stage" id="stage-D">Seed</div>
+                                </div>
+                            </div>
+                            <div class="dock-station" title="Charging dock">
+                                <i class="fas fa-charging-station"></i>
+                                <span class="dock-label">DOCK</span>
+                            </div>
+                            <div id="robot-indicator" style="top:25%; left:25%;">
+                                <img src="{{ url_for('static', filename='svg/farmbot.svg') }}" alt="FarmBot">
+                            </div>
+                        </div>
+                    </div>
+                </div>
+
+                <!-- Selected zone detail -->
+                <div class="card">
+                    <div class="card-header d-flex justify-content-between align-items-center">
+                        <h5><i class="fas fa-seedling"></i> Zone <span id="selZoneName">A</span>
+                            — <span id="selZoneCrop">Tomato</span></h5>
+                        <select class="form-select form-select-sm w-auto" id="cropSelect" title="Change crop"></select>
+                    </div>
+                    <div class="card-body py-3">
+                        <div class="d-flex align-items-center gap-2 mb-2">
+                            <span id="selZoneStageIcon" class="fs-4">🌱</span>
+                            <strong id="selZoneStage">Seed</strong>
+                            <span class="text-muted small">· health <span id="selZoneHealth">100%</span>
+                                · harvests <span id="selZoneHarvests">0</span></span>
+                        </div>
+                        <div class="progress growth-progress mb-3">
+                            <div id="growthBar" class="progress-bar bg-success" role="progressbar" style="width:0%">0%</div>
+                        </div>
+                        <div class="row g-2 mb-3" id="selZoneSensors"></div>
+                        <div class="d-flex flex-wrap gap-2">
+                            <button class="btn btn-info" id="waterZoneBtn"><i class="fas fa-tint"></i> Water</button>
+                            <button class="btn btn-warning" id="manureZoneBtn"><i class="fas fa-poop"></i> Manure</button>
+                            <button class="btn btn-success" id="fertilizeZoneBtn"><i class="fas fa-leaf"></i> Fertilize</button>
+                            <button class="btn btn-outline-primary" id="moveRobotBtn"><i class="fas fa-location-arrow"></i> Send robot</button>
+                            <button class="btn btn-danger ms-auto" id="harvestBtn" disabled>
+                                <i class="fas fa-basket-shopping"></i> Harvest
+                            </button>
+                        </div>
+                    </div>
+                </div>
+
+                <!-- Voice Control -->
+                <div class="text-center mt-1 mb-3">
+                    <button class="btn btn-primary btn-lg rounded-circle" id="voiceControl" style="width:64px;height:64px;">
+                        <i class="fas fa-microphone"></i>
+                    </button>
+                    <p class="mt-2 text-muted">Voice Control</p>
+                    <div id="voiceFeedback" class="mt-2 p-3 rounded" style="display:none;">
+                        <div><strong>Heard:</strong> <span id="voiceCommandText"></span></div>
+                        <div><strong>Response:</strong> <span id="voiceResponseText"></span></div>
+                    </div>
+                </div>
+            </div>
+
+            <!-- Right Sidebar -->
+            <div class="col-lg-3">
+                <div class="card">
+                    <div class="card-header">
+                        <h5><i class="fas fa-cogs"></i> Actuators</h5>
+                    </div>
+                    <div class="card-body py-2">
+                        <div class="small text-muted mb-2">
+                            <span class="badge" style="background:#ffc107;color:#212529;">AUTO</span> = controller decides ·
+                            <span class="badge" style="background:#17a2b8;">MANUAL</span> = you decide
+                        </div>
+                        <div id="actuatorControls"></div>
+                    </div>
+                </div>
+
+                <div class="card">
+                    <div class="card-header d-flex justify-content-between align-items-center">
+                        <h5><i class="fas fa-user-doctor"></i> Advisor</h5>
+                        <button class="btn btn-sm btn-outline-secondary" id="refreshAdvice" title="Refresh advice">
+                            <i class="fas fa-rotate"></i>
+                        </button>
+                    </div>
+                    <div class="card-body py-2">
+                        <div class="advisor-feed mb-2" id="advisorFeed">
+                            <div class="text-muted small">Loading advice…</div>
+                        </div>
+                        <div class="chat-log" id="chatLog"></div>
+                        <div class="input-group input-group-sm">
+                            <input type="text" class="form-control" id="chatInput"
+                                   placeholder="Ask e.g. 'how is zone B?'">
+                            <button class="btn btn-success" id="chatSend"><i class="fas fa-paper-plane"></i></button>
+                        </div>
+                    </div>
+                </div>
+            </div>
+        </div>
+
+        <!-- History charts -->
+        <div class="row">
+            <div class="col-12">
+                <div class="card">
+                    <div class="card-header d-flex flex-wrap align-items-center gap-2">
+                        <h5 class="me-auto"><i class="fas fa-chart-area"></i> Sensor History</h5>
+                        <select class="form-select form-select-sm w-auto" id="chartMetric">
+                            <option value="temperature">Temperature (°C)</option>
+                            <option value="humidity">Humidity (%)</option>
+                            <option value="soil_moisture">Soil moisture (%)</option>
+                            <option value="light_lux">Light (lux)</option>
+                            <option value="co2">CO2 (ppm)</option>
+                            <option value="ph">pH</option>
+                            <option value="nutrient">Nutrients (%)</option>
+                        </select>
+                        <select class="form-select form-select-sm w-auto" id="chartRange">
+                            <option value="15">Last 15 min</option>
+                            <option value="60" selected>Last hour</option>
+                            <option value="360">Last 6 hours</option>
+                            <option value="1440">Last 24 hours</option>
+                        </select>
+                        <a class="btn btn-sm btn-outline-success" href="/api/export/csv" download>
+                            <i class="fas fa-download"></i> Export CSV
+                        </a>
+                    </div>
+                    <div class="card-body">
+                        <div class="chart-wrap"><canvas id="historyChart"></canvas></div>
+                    </div>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <!-- Settings Modal -->
+    <div class="modal fade" id="settingsModal" tabindex="-1" aria-hidden="true">
+        <div class="modal-dialog">
+            <div class="modal-content" style="background-color:var(--panel-bg);color:var(--text);">
+                <div class="modal-header">
+                    <h5 class="modal-title"><i class="fas fa-gear"></i> Greenhouse Settings</h5>
+                    <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Close"></button>
+                </div>
+                <div class="modal-body" id="settingsForm">
+                    <div class="text-muted">Loading settings…</div>
+                </div>
+                <div class="modal-footer">
+                    <button type="button" class="btn btn-secondary" data-bs-dismiss="modal">Cancel</button>
+                    <button type="button" class="btn btn-success" id="saveSettings">Save</button>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <div id="toastHolder"></div>
+
+    <script src="https://cdn.jsdelivr.net/npm/bootstrap@5.3.0/dist/js/bootstrap.bundle.min.js"></script>
+    <script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.0/dist/chart.umd.min.js"></script>
+    <script src="{{ url_for('static', filename='js/app.js') }}"></script>
+</body>
+</html>
