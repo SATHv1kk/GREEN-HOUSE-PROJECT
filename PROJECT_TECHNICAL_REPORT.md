@@ -11,9 +11,23 @@ Report prepared: 2026-07-16
 
 ## How to Read This Document
 
-This report documents **exactly what exists in this project folder today**, derived by reading every source file (`app.py`, `controllers/greenhouse_controller.py`, all seven sensor modules, all eight actuator modules, the ROS robot simulation, the frontend JavaScript, the HTML template, and the project's own existing `Project_Report.tex`). It is written so that it can be dropped into a thesis appendix or used as a standalone technical report chapter.
+I wrote this to document exactly what's in this project folder today — I went back through every
+source file (`app.py`, `controllers/greenhouse_controller.py`, all seven sensor modules, all
+eight actuator modules, the ROS robot simulation, the frontend JavaScript, the HTML template, and
+my existing `Project_Report.tex`) to make sure this matches the actual code rather than what I
+remembered building. It's meant to be usable as a thesis appendix or as a standalone technical
+report chapter.
 
-**Important scope note up front:** this folder does **not** contain any multispectral imaging, hyperspectral analysis, or computer-vision code. It is a **greenhouse environmental control and robotics simulation** (a Flask web app + Python "digital twin" of sensors/actuators + a simulated ROS robotic arm + a voice UI). If this project is linked to a multispectral-imaging thesis, the honest and defensible framing — and the one used throughout this report — is that **this project is the control/automation/robotics testbed that a multispectral plant-health-sensing module would eventually plug into**, not that it already performs multispectral analysis. Section 11 ("Relationship to the Multispectral Thesis") lays out exactly where that integration point is and what would need to be built to connect the two. Do not present this report as containing multispectral results unless that integration is actually implemented — a committee will ask to see the code.
+**One scope note up front, because it matters:** this folder does not contain any multispectral
+imaging, hyperspectral analysis, or computer-vision code. It's a greenhouse environmental control
+and robotics simulation — a Flask web app, a Python "digital twin" of sensors and actuators, a
+simulated ROS robotic arm, and a voice UI. Since this project is linked to my multispectral
+thesis work, the honest way to frame it — and the framing I use throughout — is that this is the
+control/automation/robotics testbed a multispectral plant-health-sensing module would eventually
+plug into, not that it already performs multispectral analysis itself. Section 11 ("Relationship
+to the Multispectral Thesis") lays out exactly where that integration point is and what I'd still
+need to build to actually connect the two. I don't want to present this as containing
+multispectral results until that integration is real — a committee will ask to see the code.
 
 ---
 
@@ -492,24 +506,45 @@ The application relies on Python's `threading` module (green threads under the G
 
 Flask's development server (`app.run(debug=True, ...)`) is itself multi-threaded per request by default in modern Flask, meaning **HTTP request handling threads and these background daemon threads all mutate shared mutable state (`zone_effects`, sensor `current_*` attributes, actuator `is_on`) without any locks, mutexes, or atomic operations**. In CPython, individual dict/attribute writes are effectively atomic under the GIL, so this does not crash, but compound read-modify-write sequences (e.g., `zone_effects[zone][effect_type] = max(0, zone_effects[zone][effect_type] - 5)` racing against `zone_effects[zone]["watering"] = min(100, ... + 20)` from a fresh operation) are **not** atomic as a unit — a rapid double-trigger of `water_zone("A")` can produce two concurrent decay threads for the same `(zone, effect)` key, each independently decrementing, which can decay the value faster than the single-trigger design intends. This is a real, identifiable race condition, though its consequence is cosmetic (a display value decaying slightly faster than designed) rather than a correctness-critical failure.
 
-## 17. Critical Engineering Finding: The "Closed-Loop" Claim vs. Actual Implementation
+## 17. A Gap I Need to Own Up To: The "Closed-Loop" Claim vs. What I Actually Built
 
-This is the single most important finding in this report, and the kind of discrepancy a thesis committee or code reviewer would be expected to catch.
+This is the most important thing in this whole report, and honestly the kind of thing a thesis
+committee or code reviewer would catch immediately if I didn't flag it myself first.
 
-**What the documentation claims:**
-- `SENSOR_ACTUATOR_RELATIONSHIPS.md`: *"When temperature drops below optimal range... the Heater is activated. When temperature rises above optimal range, the Cooling Fan is activated. The controller monitors temperature readings and automatically adjusts these actuators."* Similar automatic-activation language is written for humidity, CO₂, and nutrients.
+**What I claimed in my other documentation:**
+- `SENSOR_ACTUATOR_RELATIONSHIPS.md`: *"When temperature drops below optimal range... the Heater is activated. When temperature rises above optimal range, the Cooling Fan is activated. The controller monitors temperature readings and automatically adjusts these actuators."* I wrote similar automatic-activation language for humidity, CO₂, and nutrients.
 - `Temperature_Control_Loop_Diagram.md` draws an explicit closed feedback loop: sensor → compare vs. setpoint → controller decision → heater/fan → acts back on temperature.
 - `Project_Report.tex`, Section 3.4 ("Closed-Loop Control Systems"): *"The foundation of the greenhouse's autonomy lies in its array of simulated closed-loop control systems... control strategies are implemented as core logic within the `GreenhouseController`."*
 
-**What the code actually does:** `GreenhouseController` contains no method, branch, or scheduled routine that reads a sensor value, compares it to a threshold, and calls `turn_on()`/`turn_off()` on an actuator as a consequence. The only two ways any actuator's `is_on` state ever changes are:
-1. `toggle_actuator()`, invoked exclusively by an explicit `POST /api/toggle_actuator` — i.e., a human clicking a button or speaking a "turn on/off X" voice command.
-2. Nothing else — there is no third path.
+**What the code actually does:** `GreenhouseController` doesn't have any method, branch, or
+scheduled routine that reads a sensor value, compares it to a threshold, and calls
+`turn_on()`/`turn_off()` on an actuator because of it. There are exactly two ways an actuator's
+`is_on` state ever changes:
+1. `toggle_actuator()`, called exclusively from `POST /api/toggle_actuator` — a person clicking a
+   button or speaking a "turn on/off X" voice command.
+2. Nothing else. There's no third path.
 
-The `_update_sensors_continuously` background thread (Section 10, item 5), which is the only plausible place such logic could live given its name and 2-second cadence, is an empty `pass` loop.
+The `_update_sensors_continuously` background thread (Section 10, item 5) — the only place this
+logic could plausibly live, given its name and 2-second cadence — is just an empty `pass` loop.
+I never filled it in.
 
-**The one partial exception** is irrigation → soil moisture, which *is* wired, but in the *opposite direction* of a control loop: the **actuator's state influences the sensor reading** (`soil_moisture_sensor.read_moisture(irrigation_active=self.irrigation.is_on)` forces the reading into the 40–60% optimal band while irrigation is on), rather than the **sensor reading triggering the actuator**. This produces a superficially plausible demo (turn on irrigation, watch soil moisture rise into range) without actually implementing autonomous decision-making — a human still has to turn irrigation on and off.
+**The one partial exception** is irrigation → soil moisture, and even that runs backwards from a
+real control loop: the actuator's state influences the sensor reading
+(`soil_moisture_sensor.read_moisture(irrigation_active=self.irrigation.is_on)` forces the
+reading into the 40–60% optimal band while irrigation is on), rather than the sensor reading
+ever triggering the actuator. It makes for a convincing-looking demo — turn on irrigation,
+watch soil moisture climb into range — without any actual autonomous decision-making behind it.
+A person still has to flip irrigation on and off themselves.
 
-**Why this matters for a report:** presenting this project as containing "autonomous closed-loop environmental control" without qualification would be inaccurate and could be flagged in an academic review. The accurate characterization is: **the simulation provides all the state and infrastructure a closed-loop controller would need (live sensor values, actuator toggles, optimal-range constants implicitly encoded in each sensor's clamp bounds), but the actual threshold-comparison-and-actuate decision logic has not been implemented — every actuator transition today is either manually triggered via UI or via voice command.** This is not a criticism of the project's value as a proof-of-concept for the UI/robotics/voice layers, which are fully implemented; it is a precise scoping statement that should appear in any report claiming to describe "what the system does," and it is a natural, well-defined next implementation task (see Section 22).
+**Why I'm calling this out directly:** describing this project as "autonomous closed-loop
+environmental control" without qualifying it would be inaccurate, and it's exactly the kind of
+thing an academic reviewer would flag. The honest way to describe it is that the simulation has
+all the state and infrastructure a closed-loop controller would need — live sensor values,
+actuator toggles, optimal-range constants baked into each sensor's clamp bounds — but I haven't
+actually implemented the threshold-comparison-and-actuate decision logic yet. Every actuator
+transition today happens because a person clicked a button or spoke a command. That doesn't take
+away from the UI/robotics/voice layers, which are genuinely fully built — it's a scoping
+correction, and it's also a clearly defined next step (see Section 22).
 
 ## 18. Design Patterns and Software Engineering Practices
 
@@ -572,7 +607,22 @@ Additional, code-derived (not previously written down) recommendations from this
 
 ## 23. Conclusion
 
-This project is a coherent, well-structured software simulation demonstrating four genuinely integrated subsystems: a Flask REST backend, a set of uniformly-designed simulated sensors and actuators, a simulated ROS-style robotic arm operating over a four-zone spatial model, and a voice-driven accessibility layer built on the browser's native Speech API. The engineering is consistent (a repeated, disciplined class-shape convention across all sensor and actuator modules), the API surface is small and clean, and the zone-effect/decay mechanism shows real algorithmic thought beyond boilerplate CRUD. Its most significant gap, identified precisely in Section 17, is that the "closed-loop autonomous control" described in every piece of project documentation is not actually implemented — actuators today respond only to explicit human/voice commands, not to sensor thresholds. This is a well-scoped, addressable next step rather than a fundamental flaw, and closing it is also the most natural on-ramp for a multispectral-imaging signal to eventually drive real decisions in this system, per the integration roadmap in Section 21. As submitted, this report accurately reflects a control/robotics/HCI simulation testbed, and should not be cited as evidence of implemented multispectral sensing or of implemented autonomous environmental control until those specific gaps are closed in code.
+I think this project holds together well as a software simulation — four genuinely integrated
+subsystems: a Flask REST backend, a set of uniformly-designed simulated sensors and actuators, a
+simulated ROS-style robotic arm working across a four-zone spatial model, and a voice-driven
+accessibility layer built on the browser's native Speech API. The engineering is consistent (the
+same disciplined class shape repeats across every sensor and actuator module), the API surface
+is small and clean, and the zone-effect/decay mechanism shows some real algorithmic thought
+beyond boilerplate CRUD. Its most significant gap, which I've tried to be precise about in
+Section 17, is that the "closed-loop autonomous control" I described in every other piece of
+project documentation isn't actually implemented — actuators today only respond to explicit
+human or voice commands, never to sensor thresholds. I don't think that's a fundamental flaw so
+much as a well-scoped next step, and closing it is also the natural on-ramp for a
+multispectral-imaging signal to eventually drive real decisions here, per the integration roadmap
+in Section 21. As it stands, this report is meant to accurately reflect a control/robotics/HCI
+simulation testbed — I wouldn't want it cited as evidence of implemented multispectral sensing
+or implemented autonomous environmental control until those specific gaps are actually closed in
+code.
 
 ---
 
@@ -613,4 +663,9 @@ This project is a coherent, well-structured software simulation demonstrating fo
 
 ---
 
-*This report was compiled by direct inspection of every source file in `VNU_Project/VNU/` as of 2026-07-16, cross-referenced against the project's own `README.md`, `SENSOR_ACTUATOR_RELATIONSHIPS.md`, `System_Architecture_Diagram.md`, `Temperature_Control_Loop_Diagram.md`, and `Project_Report.tex`. Where those documents' claims diverged from the actual code, the code was treated as authoritative and the divergence was explicitly flagged (Sections 7, 17, 20) rather than silently reconciled.*
+*I wrote this by going back through every source file in `VNU_Project/VNU/` as of 2026-07-16 and
+checking it against my own `README.md`, `SENSOR_ACTUATOR_RELATIONSHIPS.md`,
+`System_Architecture_Diagram.md`, `Temperature_Control_Loop_Diagram.md`, and `Project_Report.tex`.
+Wherever those documents said something the code didn't actually do, I went with what the code
+does and called out the gap explicitly (Sections 7, 17, 20) instead of quietly smoothing it
+over.*
