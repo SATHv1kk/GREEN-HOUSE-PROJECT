@@ -1,13 +1,73 @@
 # Smart Greenhouse for Elderly Farmers with ROS (VNU)
 
-A software simulation of a smart greenhouse — a Flask web app driving a Python "digital twin" of
-seven environmental sensors and eight actuators, a simulated ROS-style robotic arm working across
-a four-zone spatial model, and a voice command interface (Web Speech API) — built as a companion
-project to my multispectral plant-stress thesis work.
+A living greenhouse simulation: four independently-simulated growing zones, a
+FarmBot rover with a battery and a charging dock, real closed-loop automatic
+climate control, plant growth with harvests, weather, alerts, history charts,
+and a voice-driven assistant — all in a Flask app with a live dashboard. Built
+as a companion project to my multispectral plant-stress thesis work.
 
-This repository holds the application code only. The full technical report, sensor/actuator
-design docs, and architecture diagrams are maintained separately in this project's `reports/`
-folder (outside the repo) rather than committed alongside the code.
+This repository holds the application code only. The full technical report,
+sensor/actuator design docs, and architecture diagrams are maintained
+separately in this project's `reports/` folder (outside the repo) rather than
+committed alongside the code.
+
+## Features
+
+### Closed-Loop Automatic Control
+Every actuator runs in **AUTO** mode by default: the controller compares live
+sensor averages against optimal ranges and switches the heater, cooling fan,
+humidifier, dehumidifier, irrigation, grow lights, CO2 injector and nutrient
+pump on/off with hysteresis. Clicking an actuator toggles it and claims it
+into **MANUAL** mode; a badge on each card switches it back.
+
+### Four Independent Zones with Crops
+Each zone (A–D) has its own set of simulated sensors and its own crop
+(tomato, lettuce, bell pepper, cucumber — selectable per zone). Zone health is
+scored against the crop's optimal ranges, and plants grow through stages
+(Seed → Sprout → Vegetative → Flowering → Fruiting → Harvest Ready). Harvest a
+mature zone and it replants automatically.
+
+### FarmBot Rover (RX200 simulation)
+- Task queue: operations are queued and executed one at a time
+- Battery drains with every move and operation
+- Below 20% the rover automatically drives to the charging dock in the
+  centre of the greenhouse and recharges
+- Operations are refused when the battery is critically low
+
+### Simulated Clock & Weather
+The greenhouse runs on an accelerated clock (default: 1 real minute = 1
+simulated hour) with automatic day/night transitions and drifting weather
+(sunny / partly cloudy / cloudy / rainy) that affects light, temperature and
+humidity. The sun/moon button fast-forwards to the next day/night boundary.
+
+### Data History, Charts & Export
+All sensor readings are logged to SQLite (`greenhouse.db`). The dashboard
+charts any metric per zone over 15 minutes to 24 hours, and the full log can
+be exported as CSV.
+
+### Alerts
+Out-of-range conditions (per zone, crop-aware) and low battery raise
+warning/critical alerts shown in a live feed and stored in the database.
+
+### Advisor & Assistant
+A rule-based advisor continuously suggests prioritized actions ("Lettuce in
+zone B is above its temperature range — turn on the cooling fan"). A small
+chat assistant answers questions like "how is zone A?", "robot status",
+"weather", or "give me advice".
+
+### Voice Control 2.0
+Intent-based matching (not exact phrases): "please water zone B", "send the
+robot to zone C", "turn on the fan", "harvest zone A", "charge the robot".
+Anything it doesn't recognise is handed to the assistant and the answer is
+spoken aloud.
+
+### Accessibility (designed for elderly farmers)
+- Large-text mode and high-contrast mode (remembered between visits)
+- Big buttons, spoken feedback, simple one-screen layout
+
+### Live Updates
+The dashboard receives the full greenhouse state over **Server-Sent Events**
+on every controller tick, with automatic fallback to polling.
 
 ## Installation
 
@@ -17,143 +77,79 @@ folder (outside the repo) rather than committed alongside the code.
    cd GREEN-HOUSE-PROJECT
    ```
 
-2. Install dependencies:
+2. Install dependencies and run:
    ```bash
    pip install -r requirements.txt
-   ```
-
-3. Run the application:
-   ```bash
    python app.py
    ```
 
-4. Access the application at `http://localhost:5000`
+3. Open http://localhost:5000
 
-## Features
+### Docker
 
-### Realistic Sensor Simulation
-- **Temperature**: 22-28°C (day) / 16-20°C (night)
-- **Humidity**: 60-80% (day) / 65-85% (night)
-- **Soil Moisture**: 40-60% (day) / 35-55% (night)
-- **Light Intensity**: 20000-50000 lux (day) / 10-50 lux (night)
-- **CO2 Level**: 350-800 ppm (day) / 300-500 ppm (night)
-- **pH Level**: 6.0-6.8
-- **Nutrient Level**: 70-90% (day) / 65-85% (night)
+```bash
+docker build -t smart-greenhouse .
+docker run -p 5000:5000 smart-greenhouse
+```
 
-### Actuator Controls
-- Heater
-- Cooling Fan
-- Humidifier
-- Dehumidifier
-- Irrigation System
-- Grow Lights
-- CO2 Injector
-- Nutrient Pump
+## Running the tests
 
-### Voice Command System
-- Web Speech API integration for voice recognition
-- Text-to-speech feedback for system responses
-- Visual feedback display for voice commands
-
-### Robot Control (RX200 Simulation)
-- Zone-based navigation (A, B, C, D)
-- Animated robot movement between zones
-- Watering, fertilizing, and manure application
-
-### Day/Night Cycle
-- Toggle between day and night modes
-- Automatic sensor value adjustments
-- Visual theme changes
-
-## Usage
-
-### Web Interface
-- **Left Sidebar**: Live sensor values with optimal ranges
-- **Center Panel**: Robot status and greenhouse layout with animated robot
-- **Right Sidebar**: Actuator controls with toggle buttons
-- **Top Bar**: Green title bar with tomato emoji and day/night toggle
-
-### Voice Commands
-Click the microphone icon to activate voice control, then say commands like:
-- "Move to zone A"
-- "Water zone B"
-- "Apply manure to zone C"
-- "Fertilize zone D"
-- "Toggle day night"
-- "Turn on heater"
-- "Turn off lights"
-
-## Technical Implementation
-
-### Backend (Flask)
-- Real-time sensor simulation with realistic value ranges
-- Actuator state management
-- Robot position tracking
-- SQLite-backed history via `database.py`
-- RESTful API endpoints
-
-### Frontend (JavaScript/HTML/CSS)
-- Dynamic sensor value updates
-- Animated robot movement between zones
-- Web Speech API integration
-- Responsive design with day/night themes
-- Visual feedback for all interactions
-
-### ROS Integration
-- RX200 robot simulation
-- Zone-based navigation system
-- Task execution for watering, fertilizing, and manure application
+```bash
+python3 -m pytest tests/ -v
+```
 
 ## API Endpoints
 
-- `GET /api/data` - Retrieve current sensor, actuator, and robot data
-- `POST /api/toggle_actuator` - Toggle actuator state
-- `POST /api/toggle_day_night` - Toggle day/night mode
-- `POST /api/move_robot` - Move robot to specified zone
-- `POST /api/water_zone` - Water specified zone
-- `POST /api/manure_zone` - Apply manure to specified zone
-- `POST /api/fertilize_zone` - Fertilize specified zone
-
-## Browser Support
-
-Voice recognition features require a modern browser that supports the Web Speech API:
-- Google Chrome (recommended)
-- Microsoft Edge
-- Safari (limited support)
+| Method | Endpoint | Description |
+| ------ | -------- | ----------- |
+| GET | `/api/data` | Full greenhouse snapshot |
+| GET | `/api/stream` | Server-Sent Events stream of snapshots |
+| GET | `/api/history?minutes=60&zone=A` | Sensor history for charts |
+| GET | `/api/export/csv` | Download sensor log as CSV |
+| GET | `/api/alerts` / `/api/events` / `/api/harvests` | Stored logs |
+| POST | `/api/toggle_actuator` | Toggle an actuator (switches it to manual) |
+| POST | `/api/actuator_mode` | Set actuator to `auto` or `manual` |
+| POST | `/api/toggle_day_night` | Fast-forward to next day/night boundary |
+| POST | `/api/move_robot` / `water_zone` / `manure_zone` / `fertilize_zone` | Queue robot tasks |
+| POST | `/api/charge_robot` | Send rover to the charging dock |
+| POST | `/api/clear_queue` | Clear the rover's task queue |
+| POST | `/api/harvest_zone` | Harvest a mature zone |
+| POST | `/api/set_crop` | Change a zone's crop |
+| GET | `/api/crops` | Available crop profiles |
+| GET/POST | `/api/settings` | Read / update tunable settings |
+| GET | `/api/advisor` | Prioritized suggestions |
+| POST | `/api/assistant` | Ask the assistant a question |
 
 ## Project Structure
 
 ```
 GREEN-HOUSE-PROJECT/
-├── app.py              # Flask application
-├── config.py           # Configuration and tunables
-├── database.py         # SQLite persistence layer
-├── requirements.txt    # Python dependencies
-├── Dockerfile           # Container build
-├── actuators/           # Actuator classes
-├── controllers/         # Controller classes
-├── ros_simulation/      # ROS simulation classes
-├── sensors/              # Sensor classes
-├── static/
-│   ├── css/            # Stylesheets
-│   ├── js/              # JavaScript files
-│   └── svg/              # Icons/artwork
-├── templates/            # HTML templates
-└── tests/                 # Automated tests
+├── app.py                  # Flask app + API + SSE stream
+├── config.py               # Central tunable settings & crop profiles
+├── database.py             # SQLite logging (history, events, alerts, harvests)
+├── controllers/            # Greenhouse controller (automation, growth, weather, alerts)
+├── ros_simulation/         # RX200 rover (task queue, battery, dock)
+├── sensors/                # Sensor simulators (7 types, instantiated per zone)
+├── actuators/              # Actuator models (8 types)
+├── static/                 # css / js / svg
+├── templates/              # Dashboard
+├── tests/                  # pytest suite
+└── Dockerfile               # Container build
 ```
 
-### Customization
-- Adjust sensor ranges in `config.py`
-- Modify actuator behavior in respective actuator files
-- Update UI styling in `static/css/style.css`
-- Extend voice commands in `static/js/app.js`
+## Browser Support
+
+Voice recognition requires a browser with the Web Speech API (Chrome or Edge
+recommended). Everything else works in any modern browser.
 
 ## What this is (and isn't)
 
-This is a **greenhouse environmental control and robotics simulation** — there's no physical
-hardware, no real ROS installation, and no multispectral imaging or computer-vision code in this
-repo. This project is the control/automation/robotics testbed a plant-health-sensing module would
-eventually plug into, not a project that already performs that sensing itself.
+This is a **greenhouse environmental control and robotics simulation** —
+there's no physical hardware, no real ROS installation, and no multispectral
+imaging or computer-vision code in this repo. This project is the
+control/automation/robotics testbed a plant-health-sensing module would
+eventually plug into, not a project that already performs that sensing
+itself.
 
 ## License
 
